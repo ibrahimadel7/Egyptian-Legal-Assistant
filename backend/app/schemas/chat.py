@@ -9,13 +9,22 @@ class ChatRequest(BaseModel):
 
 class SourceItem(BaseModel):
     source_id: str
+    chunk_id: str
     law_name: str
     categories: str = ""
     unit_label: str = ""
     unit_type: str = ""
     article_number: str = ""
     excerpt: str
-    expanded: bool = False
+    retrieval: dict = Field(default_factory=dict)
+
+
+class RetrievalInfo(BaseModel):
+    strategy: Literal["hybrid", "vector", "bm25", "none"] = "none"
+    methods_used: list[Literal["vector", "bm25"]] = Field(default_factory=list)
+    vector_chunks: int = 0
+    bm25_chunks: int = 0
+    overlapping_chunks: int = 0
 
 
 class ChatResponse(BaseModel):
@@ -24,3 +33,4 @@ class ChatResponse(BaseModel):
     answer: str
     sources: list[SourceItem] = Field(default_factory=list)
     retrieval_query: str = ""
+    retrieval: RetrievalInfo = Field(default_factory=RetrievalInfo)

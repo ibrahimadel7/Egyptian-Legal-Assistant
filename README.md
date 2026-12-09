@@ -7,20 +7,19 @@ This workspace combines the React/Vite frontend and FastAPI RAG backend. The fro
 ```bash
 cd backend
 python -m venv .venv
-# Windows: .venv\\Scripts\\activate
+# Windows Git Bash:
+source .venv/Scripts/activate
 # macOS/Linux:
 source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Add your Groq key to `backend/.env`:
+The backend uses local Ollama with `gemma4:e4b` capped at 8192 context tokens for chat. RAG embeddings use SovereignEG's OpenAI-compatible API with `qwen3-embedding-8b`; set `SOVEREIGNEG_API_KEY` in `backend/.env`. These settings are independent. On Windows, run the launcher from Git Bash; it keeps CUDA enabled but disables Flash Attention and uses an `f16` KV cache to avoid the observed Flash Attention CUDA kernel crash. macOS/Linux retain Flash Attention and a `q4_0` KV cache. The launcher pulls the base model if missing, creates and preloads the context-limited model before starting the API, then keeps it warm for 10 minutes after the last request:
 
-```dotenv
-GROQ_API_KEY=your_real_key_here
-```
+You can change `OLLAMA_MODEL` and `OLLAMA_BASE_URL` in `.env`. For Groq, set `LLM_PROVIDER=groq` and `GROQ_API_KEY`; in that mode, the launcher skips Ollama.
 
-The provided dataset is already in `backend/data/legal_dataset_decoded.jsonl`. Build the local Chroma index once:
+The provided dataset is already in `backend/data/legal_dataset_decoded.jsonl`. Build the Chroma index once (this calls the configured embedding API):
 
 ```bash
 python scripts/ingest.py --reset
@@ -29,7 +28,7 @@ python scripts/ingest.py --reset
 Then start the API from the `backend` directory:
 
 ```bash
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+bash scripts/start_backend.sh
 ```
 
 API health check: `http://127.0.0.1:8000/health`

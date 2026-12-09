@@ -141,6 +141,17 @@ def _make_units(text: str, categories: list[str]) -> list[tuple[str, str, str, s
         matches = list(BARE_ARTICLE_RE.finditer(text)) + list(DEFINITE_ARTICLE_RE.finditer(text))
         matches.sort(key=lambda match: match.start())
 
+    # A lone marker is structural only when it begins the record. A lone
+    # cross-reference in unstructured commentary is not enough to index it.
+    if len(matches) == 1:
+        match = matches[0]
+        if match.start() != 0:
+            return []
+        label = match.group("label").strip()
+        if is_case:
+            return [("judgment", label, "", text.strip())]
+        return [("article", label, match.group("number").strip(), text.strip())]
+
     # Require multiple markers before treating them as boundaries. A single citation
     # inside a narrative should not force an arbitrary split.
     if len(matches) >= 2:
@@ -164,7 +175,14 @@ def _make_units(text: str, categories: list[str]) -> list[tuple[str, str, str, s
         if units:
             return units
 
-    return [("record", "السجل بالكامل", "", text.strip())]
+    return []
+
+
+def record_identifier(row: dict[str, Any], row_index: int) -> str:
+    text = str(row.get("text") or "").strip()
+    law_name = str(row.get("law_name") or "غير محدد")
+    record_hash = hashlib.sha1((law_name + "\n" + text).encode("utf-8")).hexdigest()[:10]
+    return f"record-{row_index:05d}-{record_hash}"
 
 
 def chunk_record(
@@ -177,13 +195,16 @@ def chunk_record(
     if not text:
         return []
     law_name = str(row.get("law_name") or "غير محدد")
-    categories_list = row.get("categories") or []
-    if not isinstance(categories_list, list):
-        categories_list = [str(categories_list)]
+    categories_list = row.get("categories")
+    if categories_list is None:
+        categories_list = []
+    elif hasattr(categories_list, "tolist"):
+        categories_list = categories_list.tolist()
+    if not isinstance(categories_list, (list, tuple)):
+        categories_list = [categories_list]
     categories_list = [str(x) for x in categories_list]
     category_path = " / ".join(categories_list)
-    record_hash = hashlib.sha1((law_name + "\n" + text).encode("utf-8")).hexdigest()[:10]
-    record_id = f"record-{row_index:05d}-{record_hash}"
+    record_id = record_identifier(row, row_index)
 
     units = _make_units(text, categories_list)
     chunks: list[Chunk] = []

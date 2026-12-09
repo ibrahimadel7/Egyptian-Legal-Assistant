@@ -19,7 +19,7 @@ describe('Legal assistant frontend',()=>{
  it('sends a question to the API and renders its grounded response',async()=>{
   const fetchMock=vi.fn().mockResolvedValue({ok:true,json:async()=>({
    conversation_id:'server-conversation-1',status:'answered',answer:'## الإجابة المستندة إلى المصدر\n\n**[S1]**',
-   sources:[{source_id:'S1',law_name:'قانون تجريبي',categories:'تشريع',unit_label:'المادة 1',unit_type:'article',article_number:'1',excerpt:'نص المصدر',expanded:false}]
+   sources:[{source_id:'S1',law_name:'قانون تجريبي',categories:'تشريع',unit_label:'المادة 1',unit_type:'article',article_number:'1',excerpt:'نص المصدر'}]
   })});
   vi.stubGlobal('fetch',fetchMock);
   render(<App/>);

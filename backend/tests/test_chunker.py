@@ -35,7 +35,7 @@ def test_long_text_is_split_under_limit():
     row = {
         "law_name": "قانون",
         "categories": ["قوانين"],
-        "text": " ".join(["كلمة"] * 120),
+        "text": "مادة 1 " + " ".join(["كلمة"] * 120),
     }
     chunks = chunk_record(row, 1, tokenizer=FakeTokenizer(), max_tokens=30)
     assert len(chunks) >= 4

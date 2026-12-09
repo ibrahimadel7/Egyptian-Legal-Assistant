@@ -22,7 +22,7 @@ import {
   Settings,
   Lightbulb,
 } from "lucide-react";
-import type { Conversation, Message, Source } from "./types";
+import type { Conversation, Message, RetrievalInfo, Source } from "./types";
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "/api/v1").replace(
   /\/$/,
   "",
@@ -31,19 +31,21 @@ const PRODUCT_NAME = "قانوني";
 const PRODUCT_NAME_EN = "Qanouny";
 type ApiSource = {
   source_id: string;
+  chunk_id?: string;
   law_name: string;
   categories: string;
   unit_label: string;
   unit_type: string;
   article_number: string;
   excerpt: string;
-  expanded: boolean;
+  retrieval?: { vector_rank?: number | null; bm25_rank?: number | null; retrieved_by?: ("vector" | "bm25")[]; rrf_score?: number };
 };
 type ApiResponse = {
   conversation_id: string;
   status: "answered" | "needs_clarification";
   answer: string;
   sources: ApiSource[];
+  retrieval?: RetrievalInfo;
 };
 type ApiHistoryMessage = {
   id: number;
@@ -59,14 +61,27 @@ type ApiConversationSummary = {
 function mapSource(source: ApiSource): Source {
   return {
     id: source.source_id,
+    chunkId: source.chunk_id,
     title: source.law_name || "اسم التشريع غير متاح في البيانات",
     law: source.categories || source.unit_type || "بيانات التصنيف غير متاحة",
     article:
       source.article_number || source.unit_label || "رقم المادة غير متاح",
     excerpt: source.excerpt,
-    status: source.expanded
-      ? "مقطع سياقي مجاور للمقطع المسترجع"
-      : "مقطع مسترجع من قاعدة البيانات — لم يتم التحقق من حداثة التشريع",
+    retrieval: source.retrieval,
+    status: "مقطع مسترجع من قاعدة البيانات — لم يتم التحقق من حداثة التشريع",
+  };
+}
+function retrievalFromSources(sources?: ApiSource[]): RetrievalInfo | undefined {
+  if (!sources?.length) return undefined;
+  const methods = new Set(sources.flatMap((source) => source.retrieval?.retrieved_by ?? []));
+  const methodsUsed = (["vector", "bm25"] as const).filter((method) => methods.has(method));
+  if (!methodsUsed.length) return undefined;
+  return {
+    strategy: methodsUsed.length > 1 ? "hybrid" : methodsUsed[0],
+    methods_used: [...methodsUsed],
+    vector_chunks: sources.filter((source) => source.retrieval?.retrieved_by?.includes("vector")).length,
+    bm25_chunks: sources.filter((source) => source.retrieval?.retrieved_by?.includes("bm25")).length,
+    overlapping_chunks: sources.filter((source) => (source.retrieval?.retrieved_by?.length ?? 0) > 1).length,
   };
 }
 const courtImage = "/court.jpg";
@@ -332,7 +347,7 @@ function SourceCard({
     <article className="source-card">
       <div className="source-top">
         <span className="source-label">
-          <BookOpen size={15} /> المصدر القانوني
+          <BookOpen size={15} /> المصدر المسترجع
         </span>
         <div className="source-actions">
           <button onClick={copy} aria-label="نسخ المصدر">
@@ -345,6 +360,19 @@ function SourceCard({
       <div className="source-meta">
         <span>{source.law}</span>
         <span>{source.article}</span>
+      </div>
+      <div className="source-retrieval" data-testid="source-retrieval">
+        <strong>Retrieved by:</strong>{" "}
+        {source.retrieval?.retrieved_by?.length ? (
+          source.retrieval.retrieved_by.map((method) => {
+            const label = method === "vector" ? "Vector Search" : "BM25 Search";
+            const rank = method === "vector" ? source.retrieval?.vector_rank : source.retrieval?.bm25_rank;
+            return `${label}${rank ? ` — rank ${rank}` : ""}`;
+          }).join(" + ")
+        ) : (
+          "Retrieval details unavailable for this older response"
+        )}
+        {source.chunkId ? ` · Chunk ID: ${source.chunkId}` : null}
       </div>
       <blockquote>{source.excerpt}</blockquote>
       <div className="source-status">
@@ -387,7 +415,18 @@ function ChatMessage({
       <div className={message.role === "user" ? "user-bubble" : "answer-wrap"}>
         <div className="message-content">
           {message.role === "assistant" && (
-            <div className="answer-kicker">إجابة توضيحية</div>
+            <div className="answer-kicker">
+              <span>إجابة توضيحية</span>
+              {message.retrieval?.methods_used.length ? (
+                <span className="retrieval-badge">
+                  {message.retrieval.methods_used.length > 1
+                    ? "بحث هجين"
+                    : message.retrieval.methods_used[0] === "bm25"
+                      ? "بحث بالكلمات المفتاحية"
+                      : "بحث دلالي"}
+                </span>
+              ) : null}
+            </div>
           )}
           {message.role === "assistant" ? (
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown>
@@ -500,6 +539,7 @@ function Chat({
         role: message.role,
         content: message.content,
         sources: message.sources?.map(mapSource),
+        retrieval: retrievalFromSources(message.sources),
       }));
       setConversations((prev) =>
         prev.map((conversation) =>
@@ -565,6 +605,7 @@ function Chat({
         role: "assistant",
         content: data.answer,
         sources: mappedSources,
+        retrieval: data.retrieval,
       };
       const serverId = data.conversation_id;
       setConversations((prev) =>
@@ -583,7 +624,7 @@ function Chat({
       const assistant: Message = {
         id: `err-${Date.now()}`,
         role: "assistant",
-        content: `تعذر الحصول على إجابة من الخادم.\n\n${detail}\n\nتأكد من تشغيل الـ backend، وإعداد مفتاح GROQ_API_KEY، وتشغيل فهرسة البيانات قبل إعادة المحاولة.`,
+        content: `تعذر الحصول على إجابة من الخادم.\n\n${detail}\n\nتأكد من تشغيل الـ backend، وضبط إعدادات نموذج الدردشة والـ embeddings، وتشغيل فهرسة البيانات قبل إعادة المحاولة.`,
       };
       setConversations((prev) =>
         prev.map((c) =>

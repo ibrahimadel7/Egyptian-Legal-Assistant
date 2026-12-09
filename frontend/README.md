@@ -40,7 +40,7 @@ All sample conversation/source text is illustrative UI test data only. It is not
 
 ## Run with the backend
 
-1. Start FastAPI from the backend directory: `uvicorn app.main:app --reload --host 127.0.0.1 --port 8000`.
+1. Start the backend from the project root with Bash: `bash backend/scripts/start_backend.sh` (this also starts and loads Ollama).
 2. Start Vite from this directory: `npm run dev` (default `http://localhost:5173`).
 3. Vite proxies `/api` and `/health` to FastAPI. Set `VITE_API_BASE_URL` only when the API is hosted separately.
-4. Configure `GROQ_API_KEY` and build the vector index in the backend before sending chat questions.
+4. Set `SOVEREIGNEG_API_KEY` in `backend/.env` and build the Chroma vector index before sending chat questions. Chat still uses local Ollama with `LLM_PROVIDER=ollama`; configure `GROQ_API_KEY` only if switching the chat provider to Groq.
